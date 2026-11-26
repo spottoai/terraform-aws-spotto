@@ -29,7 +29,8 @@ Access, storage and member stacks use the mapped deployment region. Only the sep
 
 In the portal, open **Connectors → Cloud Accounts → Create → AWS → Other Ways to Connect →
 Terraform** to get your `external_id` and `trusted_principal_arn`. Apply, then return to
-the portal: it detects the role automatically.
+the portal to check the connection. Set `expected_account_id` to the AWS account ID you
+confirmed in the portal so Terraform checks the active AWS provider account before deploying.
 
 ### Standalone account with a new export
 
@@ -45,6 +46,7 @@ module "spotto" {
   registration_topic_arn = "arn:aws:sns:ap-southeast-2:715809501612:spotto-aws-connect-dev-au"
   external_id           = "spotto-00000000-0000-0000-0000-000000000000"
   trusted_principal_arn = "arn:aws:iam::999988887777:role/example-engine"
+  expected_account_id   = "111122223333"
 }
 ```
 
@@ -62,6 +64,7 @@ module "spotto" {
 
   external_id             = "spotto-00000000-0000-0000-0000-000000000000"
   trusted_principal_arn   = "arn:aws:iam::999988887777:role/example-engine"
+  expected_account_id     = "111122223333"
   connect_member_accounts = true
   organizational_unit_ids = ["r-ab12"]
 }
@@ -84,6 +87,7 @@ module "spotto" {
 
   external_id           = "spotto-00000000-0000-0000-0000-000000000000"
   trusted_principal_arn = "arn:aws:iam::999988887777:role/example-engine"
+  expected_account_id   = "111122223333"
 
   existing_export = {
     export_name = "finance-cur2"
@@ -95,8 +99,8 @@ module "spotto" {
 }
 ```
 
-The export must be CUR 2.0 in Parquet format. A new `spotto-cur2` export delivers its
-first files within 24 hours and starts with the current month.
+The export must be CUR 2.0 in Parquet format. A new `spotto-cur2` export uses daily
+usage rows. AWS delivers the current month's first files within 24 hours.
 
 See [`examples/`](examples) for complete configurations.
 
@@ -108,6 +112,7 @@ See [`examples/`](examples) for complete configurations.
 | `registration_topic_arn` | required | Must match deployment exactly. |
 | `external_id` | required | Company External ID, `spotto-<uuid>`. |
 | `trusted_principal_arn` | required | IAM user or role ARN allowed to assume the role. |
+| `expected_account_id` | `null` | Intended 12-digit AWS account ID. Terraform verifies the active provider account. Each bundled stack also enforces the account during deployment. |
 | `cost_data` | `CreateExport` | Billing is required. `CreateExport` creates the export; leave it unset when `existing_export` is set. `None` is rejected. |
 | `existing_export` | `null` | `{ export_name, bucket_name, base_prefix = "", kms_key_arn = "" }`. |
 | `connect_member_accounts` | `false` | Deploy the role to member accounts. |
@@ -168,6 +173,28 @@ existing_export = {
 terraform apply -replace='module.spotto.aws_cloudformation_stack.connect'
 ```
 
+### Recover a failed billing export stack
+
+In AWS CloudFormation, check the events for `SpottoBillingExport-<deployment>` in
+`us-east-1`. Resolve the reported failure and confirm that the regional
+`SpottoConnect-<deployment>` stack has created its S3 bucket and delivery policy.
+Wait for `ROLLBACK_COMPLETE` if the export stack is still rolling back.
+
+- If the failed definition stack is in Terraform state, review the plan to replace
+  its specific resource, then apply it.
+
+  ```sh
+  terraform state show 'module.spotto.aws_cloudformation_stack.billing_export[0]'
+  terraform plan -replace='module.spotto.aws_cloudformation_stack.billing_export[0]' -out=spotto-export-repair.tfplan
+  terraform apply spotto-export-repair.tfplan
+  ```
+- If the failed stack came from an AWS console attempt outside Terraform state,
+  verify that the export definition was never created. Delete only the failed
+  export stack in CloudFormation, wait for deletion to finish, then apply in Terraform.
+
+Confirm the Terraform plan preserves the regional access stack, bucket and delivery policy.
+See [AWS CloudFormation stack status](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/view-stack-events.html).
+
 ## Changes and removal
 
 - **Existing roles:** a role with the same name that these stacks didn't create makes
@@ -219,7 +246,7 @@ only the global AWS export definition in us-east-1 after regional storage is rea
 It has no External ID or SNS callback and derives the destination owner/bucket from
 its own AWS account/deployment. Existing-export mode creates no new export.
 
-The module pins template version `2026-11-03.1`; publish that release's five JSON
+The module pins template version `2026-11-26.1`; publish that release's five JSON
 files before applying. Billing resources are retained. AWS limits CUR 2.0 exports
 to five per account; use a supported existing source if capacity is exhausted.
 See `DEPLOYMENT.md` for mocked-provider verification and release order.

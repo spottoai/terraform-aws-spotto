@@ -13,6 +13,32 @@ run "accepts_user_principal" {
   command = plan
 }
 
+run "rejects_malformed_expected_aws_account" {
+  command = plan
+
+  variables {
+    expected_account_id = "11112222333"
+  }
+
+  expect_failures = [var.expected_account_id]
+}
+
+run "rejects_wrong_provider_aws_account" {
+  command = plan
+
+  variables {
+    expected_account_id = "111122223333"
+  }
+
+  override_data {
+    target          = data.aws_caller_identity.current
+    override_during = plan
+    values          = { account_id = "999988887777" }
+  }
+
+  expect_failures = [aws_cloudformation_stack.connect]
+}
+
 run "rejects_bad_external_id" {
   command = plan
 

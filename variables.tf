@@ -52,6 +52,17 @@ variable "cost_data" {
   }
 }
 
+variable "expected_account_id" {
+  description = "Intended 12-digit AWS account ID. When set, Terraform stops if the active AWS provider credentials belong to a different account."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.expected_account_id == null || can(regex("^[0-9]{12}$", var.expected_account_id))
+    error_message = "expected_account_id must be a 12-digit AWS account ID."
+  }
+}
+
 variable "existing_export" {
   description = "An existing CUR 2.0 export to read instead of creating one. The bucket must be in the account Terraform deploys to. base_prefix is the S3 prefix before the export name (empty when there is none)."
   type = object({

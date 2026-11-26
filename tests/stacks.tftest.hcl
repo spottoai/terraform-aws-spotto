@@ -28,7 +28,7 @@ run "new_export_plan" {
   }
 
   assert {
-    condition     = aws_cloudformation_stack.connect.template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-03.1/spotto-aws-connect.template.json"
+    condition     = aws_cloudformation_stack.connect.template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-26.1/spotto-aws-connect.template.json"
     error_message = "The connect stack must use the pinned versioned connect template."
   }
 
@@ -59,6 +59,56 @@ run "new_export_plan" {
   assert {
     condition     = length(aws_cloudformation_stack.billing_access) == 0 && length(aws_cloudformation_stack.member_accounts) == 0
     error_message = "Only the connect stack is expected by default."
+  }
+
+  assert {
+    condition     = !contains(keys(aws_cloudformation_stack.billing_export[0].parameters), "ExpectedAccountId")
+    error_message = "Existing module callers can omit expected_account_id."
+  }
+}
+
+run "binds_regional_definition_and_member_stacks_to_the_expected_account" {
+  command = plan
+
+  variables {
+    expected_account_id     = "111122223333"
+    connect_member_accounts = true
+    organizational_unit_ids = ["r-ab12"]
+  }
+
+  override_data {
+    target          = data.aws_caller_identity.current
+    override_during = plan
+    values          = { account_id = "111122223333" }
+  }
+
+  assert {
+    condition = (
+      aws_cloudformation_stack.connect.parameters["ExpectedAccountId"] == "111122223333" &&
+      aws_cloudformation_stack.billing_export[0].parameters["ExpectedAccountId"] == "111122223333" &&
+      aws_cloudformation_stack.member_accounts[0].parameters["ExpectedAccountId"] == "111122223333"
+    )
+    error_message = "The access, billing definition and member StackSet templates must receive ExpectedAccountId."
+  }
+}
+
+run "binds_existing_billing_access_to_the_expected_account" {
+  command = plan
+
+  variables {
+    expected_account_id = "111122223333"
+    existing_export     = { export_name = "finance-cur2", bucket_name = "example-billing-exports" }
+  }
+
+  override_data {
+    target          = data.aws_caller_identity.current
+    override_during = plan
+    values          = { account_id = "111122223333" }
+  }
+
+  assert {
+    condition     = aws_cloudformation_stack.billing_access[0].parameters["ExpectedAccountId"] == "111122223333"
+    error_message = "The existing billing access stack must receive ExpectedAccountId."
   }
 }
 
@@ -117,7 +167,7 @@ run "existing_export" {
   }
 
   assert {
-    condition     = aws_cloudformation_stack.billing_access[0].template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-03.1/spotto-aws-billing-access.template.json"
+    condition     = aws_cloudformation_stack.billing_access[0].template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-26.1/spotto-aws-billing-access.template.json"
     error_message = "The billing access stack must use the pinned versioned billing access template."
   }
 
@@ -245,5 +295,29 @@ run "eu_registration_and_storage_with_global_definition" {
   assert {
     condition     = aws_cloudformation_stack.billing_export[0].region == "us-east-1" && aws_cloudformation_stack.billing_export[0].parameters["BucketRegion"] == "eu-north-1"
     error_message = "The AWS-global definition must deliver to the EU bucket."
+  }
+}
+
+run "checks_account_with_legacy_custom_template" {
+  command = plan
+
+  variables {
+    template_base_url   = "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-03.1/"
+    expected_account_id = "111122223333"
+  }
+
+  override_data {
+    target          = data.aws_caller_identity.current
+    override_during = plan
+    values          = { account_id = "111122223333" }
+  }
+
+  assert {
+    condition = (
+      data.aws_caller_identity.current[0].account_id == "111122223333" &&
+      !contains(keys(aws_cloudformation_stack.connect.parameters), "ExpectedAccountId") &&
+      !contains(keys(aws_cloudformation_stack.billing_export[0].parameters), "ExpectedAccountId")
+    )
+    error_message = "A custom template keeps the local account check without requiring a new parameter."
   }
 }
