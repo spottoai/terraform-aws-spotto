@@ -101,6 +101,36 @@ run "rejects_create_export_with_existing_export" {
   expect_failures = [var.cost_data]
 }
 
+run "rejects_both_existing_names" {
+  command = plan
+
+  variables {
+    existing_export = { export_name = "finance-cur2", report_name = "finance-cur", bucket_name = "example-billing-exports" }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
+run "rejects_missing_existing_name" {
+  command = plan
+
+  variables {
+    existing_export = { bucket_name = "example-billing-exports" }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
+run "rejects_unsafe_legacy_report_name" {
+  command = plan
+
+  variables {
+    existing_export = { report_name = "finance-*", bucket_name = "example-billing-exports" }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
 run "rejects_bad_export_name" {
   command = plan
 
@@ -116,6 +146,36 @@ run "rejects_double_slash_in_base_prefix" {
 
   variables {
     existing_export = { export_name = "finance.cur2", bucket_name = "example-billing-exports", base_prefix = "exports//cur2" }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
+run "rejects_parent_segment_in_base_prefix" {
+  command = plan
+
+  variables {
+    existing_export = { report_name = "finance-cur", bucket_name = "example-billing-exports", base_prefix = "exports/../legacy" }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
+run "rejects_current_directory_segment_in_base_prefix" {
+  command = plan
+
+  variables {
+    existing_export = { report_name = "finance-cur", bucket_name = "example-billing-exports", base_prefix = "exports/." }
+  }
+
+  expect_failures = [var.existing_export]
+}
+
+run "rejects_iam_wildcard_in_base_prefix" {
+  command = plan
+
+  variables {
+    existing_export = { report_name = "finance-cur", bucket_name = "example-billing-exports", base_prefix = "exports/*" }
   }
 
   expect_failures = [var.existing_export]

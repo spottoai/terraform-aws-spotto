@@ -64,9 +64,10 @@ variable "expected_account_id" {
 }
 
 variable "existing_export" {
-  description = "An existing CUR 2.0 export to read instead of creating one. The bucket must be in the account Terraform deploys to. base_prefix is the S3 prefix before the export name (empty when there is none)."
+  description = "An existing billing source. Use export_name for a CUR 2.0 Data Export or report_name for legacy CUR. The bucket must be in the account Terraform deploys to. base_prefix is the S3 prefix before the source name."
   type = object({
-    export_name = string
+    export_name = optional(string)
+    report_name = optional(string)
     bucket_name = string
     base_prefix = optional(string, "")
     kms_key_arn = optional(string, "")
@@ -74,8 +75,16 @@ variable "existing_export" {
   default = null
 
   validation {
-    condition     = var.existing_export == null || can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$", var.existing_export.export_name))
-    error_message = "existing_export.export_name must start with a letter or digit and contain only letters, digits, dots, underscores or hyphens (up to 256)."
+    condition     = var.existing_export == null ? true : (var.existing_export.export_name == null) != (var.existing_export.report_name == null)
+    error_message = "Set exactly one of existing_export.export_name (CUR 2.0) or existing_export.report_name (legacy CUR)."
+  }
+
+  validation {
+    condition = var.existing_export == null ? true : alltrue([
+      for name in [var.existing_export.export_name, var.existing_export.report_name] :
+      can(regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,255}$", name)) if name != null
+    ])
+    error_message = "The existing export or report name must start with a letter or digit and contain only letters, digits, dots, underscores or hyphens (up to 256)."
   }
 
   validation {
@@ -84,8 +93,12 @@ variable "existing_export" {
   }
 
   validation {
-    condition     = var.existing_export == null || can(regex("^(|[A-Za-z0-9!_'()=-][A-Za-z0-9!_.'()=-]*(/[A-Za-z0-9!_'()=-][A-Za-z0-9!_.'()=-]*)*)$", var.existing_export.base_prefix))
-    error_message = "existing_export.base_prefix must be empty or an S3 prefix without a leading or trailing \"/\" or empty segments."
+    condition = var.existing_export == null ? true : (
+      length(var.existing_export.base_prefix) <= 1024 &&
+      can(regex("^([A-Za-z0-9!_.'()=-]+(/[A-Za-z0-9!_.'()=-]+)*)?$", var.existing_export.base_prefix)) &&
+      alltrue([for segment in split("/", var.existing_export.base_prefix) : !contains([".", ".."], segment)])
+    )
+    error_message = "existing_export.base_prefix must be empty or a literal S3 prefix with no empty, dot, or parent-directory segments and no wildcards (up to 1024 characters)."
   }
 
   validation {

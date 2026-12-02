@@ -9,8 +9,8 @@ produces the same role.
 
 | Stack | When | What it creates |
 |---|---|---|
-| `SpottoConnect-<deployment>` | always | `SpottoReadOnlyRole` with the AWS managed `ViewOnlyAccess` and `SecurityAudit` policies plus the inline `SpottoReadOnlyAccess` and `SpottoCommitmentsPlanning` policies. With `cost_data = "CreateExport"` (the default), also the regional `spotto-billing-<account>-<deployment>` bucket and `SpottoBillingExportRead`. |
-| `SpottoBillingAccess-<deployment>` | `existing_export` is set | `SpottoExistingBillingExportRead` on the role, scoped to your existing export. |
+| `SpottoConnect-<deployment>` | always | `SpottoReadOnlyRole` with the AWS managed `ViewOnlyAccess` and `SecurityAudit` policies, inline metadata and commitments policies, and legacy CUR definition read. With `cost_data = "CreateExport"` (the default), also the regional `spotto-billing-<account>-<deployment>` bucket and `SpottoBillingExportRead`. |
+| `SpottoBillingAccess-<deployment>` | `existing_export` is set | `SpottoExistingBillingExportRead` on the role, scoped to your existing export or legacy report. |
 | `SpottoMemberAccounts-<deployment>` | `connect_member_accounts = true` | A service-managed StackSet that deploys the role to every account under the given root or OUs, including accounts added later. |
 
 Access, storage and member stacks use the mapped deployment region. Only the separate export-definition stack uses **us-east-1**, delivering files to the regional bucket.
@@ -75,8 +75,9 @@ don't deploy to the management account, which gets its role from `SpottoConnect`
 
 ### Existing export
 
-No bucket or export is created (`CostData=None`); the role is granted read access to your
-export instead. The export's bucket must be in the account you apply to. Billing is required, and the export must be a CUR 2.0 Parquet export, daily (or hourly), with resource IDs included.
+The access stacks grant the role read access to your existing delivery in the account
+where you apply. Use a daily or hourly billing source with resource IDs included.
+CUR 2.0 Data Exports use Parquet. Legacy CUR supports Parquet and GZIP CSV.
 
 ```hcl
 module "spotto" {
@@ -99,8 +100,22 @@ module "spotto" {
 }
 ```
 
-The export must be CUR 2.0 in Parquet format. A new `spotto-cur2` export uses daily
-usage rows. AWS delivers the current month's first files within 24 hours.
+For an existing legacy CUR report, use `report_name` in the same `existing_export` object.
+Supply the configured S3 prefix before the report name. Literal dotted segments
+such as `.archive` are supported. Use a prefix free of empty segments, segments
+equal to `.` or `..`, and IAM wildcards.
+
+```hcl
+existing_export = {
+  report_name = "finance-cur"
+  bucket_name = "example-billing-exports"
+  base_prefix = "exports/.archive"
+}
+```
+
+After applying, select the report in the Portal to finish billing setup. A new
+`spotto-cur2` export uses daily usage rows. AWS delivers the current month's first
+files within 24 hours.
 
 See [`examples/`](examples) for complete configurations.
 
@@ -114,7 +129,7 @@ See [`examples/`](examples) for complete configurations.
 | `trusted_principal_arn` | required | IAM user or role ARN allowed to assume the role. |
 | `expected_account_id` | `null` | Intended 12-digit AWS account ID. Terraform verifies the active provider account. Each bundled stack also enforces the account during deployment. |
 | `cost_data` | `CreateExport` | Billing is required. `CreateExport` creates the export; leave it unset when `existing_export` is set. `None` is rejected. |
-| `existing_export` | `null` | `{ export_name, bucket_name, base_prefix = "", kms_key_arn = "" }`. |
+| `existing_export` | `null` | `bucket_name`, optional `base_prefix` and `kms_key_arn`, and exactly one of `export_name` (CUR 2.0) or `report_name` (legacy CUR). |
 | `connect_member_accounts` | `false` | Deploy the role to member accounts. |
 | `organizational_unit_ids` | `[]` | Root or OU IDs. Required when `connect_member_accounts` is true. |
 | `role_name` | `SpottoReadOnlyRole` | Role name in every account and deployment. |
@@ -246,7 +261,7 @@ only the global AWS export definition in us-east-1 after regional storage is rea
 It has no External ID or SNS callback and derives the destination owner/bucket from
 its own AWS account/deployment. Existing-export mode creates no new export.
 
-The module pins template version `2026-11-26.1`; publish that release's five JSON
+The module pins template version `2026-12-02.1`. Publish that release's five JSON
 files before applying. Billing resources are retained. AWS limits CUR 2.0 exports
 to five per account; use a supported existing source if capacity is exhausted.
 See `DEPLOYMENT.md` for mocked-provider verification and release order.

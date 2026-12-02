@@ -18,6 +18,8 @@ the portal's **Launch Stack in AWS** and the CloudShell command all create the s
   them) before applying 1.0.0.
 - The read-only inline policy is now `SpottoReadOnlyAccess`, and the role is tagged
   `SpottoManagedBy=CloudFormation`.
+- Template 2026-12-02.1 and `existing_export.report_name` connect an existing legacy
+  CUR report using definition read access and the configured S3 prefix.
 - Template 2026-11-03.1: the role can read the export's runs (`bcm-data-exports:ListExecutions`), so the
   portal can show whether AWS has started, finished or failed delivering billing files.
 - Template 2026-11-02.1: the connect stack's console form groups the values the setup link fills in and

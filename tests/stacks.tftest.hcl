@@ -28,7 +28,7 @@ run "new_export_plan" {
   }
 
   assert {
-    condition     = aws_cloudformation_stack.connect.template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-26.1/spotto-aws-connect.template.json"
+    condition     = aws_cloudformation_stack.connect.template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-12-02.1/spotto-aws-connect.template.json"
     error_message = "The connect stack must use the pinned versioned connect template."
   }
 
@@ -167,7 +167,7 @@ run "existing_export" {
   }
 
   assert {
-    condition     = aws_cloudformation_stack.billing_access[0].template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-11-26.1/spotto-aws-billing-access.template.json"
+    condition     = aws_cloudformation_stack.billing_access[0].template_url == "https://spotto-aws-onboarding.s3.amazonaws.com/cloudformation/v2026-12-02.1/spotto-aws-billing-access.template.json"
     error_message = "The billing access stack must use the pinned versioned billing access template."
   }
 
@@ -191,6 +191,41 @@ run "existing_export" {
   assert {
     condition     = output.billing_access_stack_id != null && output.member_accounts_stack_id == null
     error_message = "The billing access stack ID is expected."
+  }
+}
+
+run "existing_legacy_cur_report" {
+  command = plan
+
+  variables {
+    existing_export = {
+      report_name = "finance-cur"
+      bucket_name = "example-billing-exports"
+      base_prefix = "exports/.archive"
+      kms_key_arn = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+    }
+  }
+
+  assert {
+    condition     = aws_cloudformation_stack.connect.parameters["CostData"] == "None" && length(aws_cloudformation_stack.billing_export) == 0
+    error_message = "An existing legacy CUR report needs only the connect and billing-access stacks."
+  }
+
+  assert {
+    condition = aws_cloudformation_stack.billing_access[0].parameters == tomap({
+      RoleName    = "SpottoReadOnlyRole"
+      ExportName  = "finance-cur"
+      BucketName  = "example-billing-exports"
+      BasePrefix  = "exports/.archive"
+      KmsKeyArn   = "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+      RepairToken = ""
+    })
+    error_message = "Billing access must bind to the existing legacy report and its exact destination."
+  }
+
+  assert {
+    condition     = output.billing_bucket_name == "example-billing-exports" && output.export_arn == null
+    error_message = "The existing report exposes its bucket without a created export ARN."
   }
 }
 

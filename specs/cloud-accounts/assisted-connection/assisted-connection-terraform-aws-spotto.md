@@ -3,7 +3,7 @@
 Type: repo
 Status: living
 Owner: Platform
-Last updated: 2026-11-26
+Last updated: 2026-12-02
 Core feature: [Assisted connection](../../../../core/specs/cloud-accounts/connections/assisted-connection/assisted-connection.md)
 
 ## Boundary
@@ -27,8 +27,10 @@ after regional storage/policy is ready. Its deployment/destination rule and deri
 same-account bucket/export names prevent an independent destination override. It has
 no External ID, registration callback or customer compute runtime.
 
-Existing-export mode deploys regional exact-prefix billing access and no new export.
-Source location remains explicit and is never silently migrated. Selected member
+Existing-source mode deploys regional exact-prefix billing access for an existing
+CUR 2.0 Data Export or legacy CUR report. The primary connect role has legacy CUR
+definition read access so the Portal can discover the report. The source's actual
+destination determines the access scope. Selected member
 accounts use the regional service-managed StackSet. Customer IAM/data-plane read
 exclusions remain the generator's responsibility.
 
@@ -42,6 +44,10 @@ The module pins a reviewed versioned five-template release and uses AWS provider
 v6 per-resource region arguments rather than a US registration default.
 New definitions use daily usage rows. Existing compatible sources may use daily or
 hourly rows. AWS refreshes the delivered files daily for both settings.
+`existing_export` takes exactly one of `export_name` for a CUR 2.0 Data Export or
+`report_name` for legacy CUR. Terraform passes either identity as `ExportName` with
+the configured bucket, base prefix and optional KMS key. The legacy source uses
+Parquet or GZIP CSV and includes resource IDs.
 When supplied, the expected account ID must match the active AWS provider account.
 Each bundled top-level template also enforces that account during stack deployment.
 Member role stack instances follow the configured organization roots and OUs.
